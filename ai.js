@@ -1,122 +1,138 @@
 
+import {
+  pipeline,
+  env
+} from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+
+// إعداد تحميل النموذج
+env.allowLocalModels = false;
+env.allowRemoteModels = true;
+env.useBrowserCache = true;
+
+// عناصر الموقع
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
-const startBtn = document.getElementById("startBtn");
-const statusText = document.getElementById("status");
-
-const targetInput = document.getElementById("targetInput");
+const input = document.getElementById("targetInput");
 const addBtn = document.getElementById("addBtn");
-const targetList = document.getElementById("targetList");
+const analyzeBtn = document.getElementById("analyzeBtn");
 
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+
+const targetList = document.getElementById("targetList");
+const statusText = document.getElementById("status");
+const resultText = document.getElementById("result");
+
+// إعدادات النظام
 const STORAGE_KEY = "visionTargets";
 
 let targets = loadTargets();
-let model = null;
+let detector = null;
 let cameraStream = null;
-let detecting = false;
+let busy = false;
 
-// قراءة الأهداف المحفوظة
+// قراءة الأوصاف المحفوظة
 function loadTargets() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return Array.isArray(saved) ? saved : ["سيارة", "كرسي"];
+    const data = JSON.parse(
+      localStorage.getItem(STORAGE_KEY)
+    );
+
+    return Array.isArray(data) ? data : [];
   } catch {
-    return ["سيارة", "كرسي"];
+    return [];
   }
 }
 
-// حفظ الأهداف
+// حفظ الأوصاف
 function saveTargets() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(targets));
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify(targets)
+  );
 }
 
-// عرض الأهداف
+// عرض القائمة
 function renderTargets() {
   targetList.innerHTML = "";
 
   targets.forEach((target, index) => {
     const li = document.createElement("li");
+
     const name = document.createElement("span");
-    const removeBtn = document.createElement("button");
-
+    name.className = "target-name";
     name.textContent = target;
-    removeBtn.textContent = "حذف";
-    removeBtn.className = "delete";
 
-    removeBtn.addEventListener("click", () => {
+    const actions = document.createElement("div");
+    actions.className = "target-actions";
+
+    const selectBtn = document.createElement("button");
+    selectBtn.textContent = "اختيار";
+
+    selectBtn.className = "secondary";
+
+    selectBtn.addEventListener("click", () => {
+      input.value = target;
+    });
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.textContent = "حذف";
+    deleteBtn.className = "danger";
+
+    deleteBtn.addEventListener("click", () => {
       targets.splice(index, 1);
       saveTargets();
       renderTargets();
     });
 
-    li.append(name, removeBtn);
+    actions.append(selectBtn, deleteBtn);
+    li.append(name, actions);
+
     targetList.appendChild(li);
   });
 }
 
-// إضافة هدف جديد
-addBtn.addEventListener("click", addTarget);
+// إضافة وصف
+addBtn.addEventListener("click", () => {
+  const value = input.value.trim();
 
-targetInput.addEventListener("keydown", event => {
-  if (event.key === "Enter") addTarget();
-});
+  if (!value) {
+    statusText.textContent = "اكتب وصفاً أولاً.";
+    return;
+  }
 
-function addTarget() {
-  const value = targetInput.value.trim();
-
-  if (!value) return;
-
-  if (targets.length >= 3) {
-    statusText.textContent = "وصلت إلى الحد الأقصى: 3 أهداف.";
+  if (targets.length >= 5) {
+    statusText.textContent = "الحد الأقصى خمسة أوصاف.";
     return;
   }
 
   if (targets.includes(value)) {
-    statusText.textContent = "هذا الهدف موجود مسبقاً.";
+    statusText.textContent = "الوصف محفوظ مسبقاً.";
     return;
   }
 
   targets.push(value);
+
   saveTargets();
   renderTargets();
 
-  targetInput.value = "";
-  statusText.textContent = "تم حفظ الهدف.";
-}
+  statusText.textContent = "تم حفظ الوصف.";
+});
 
-// تحويل أسماء الأهداف إلى فئات النموذج
-const categoryMap = {
-  "سيارة": "car",
-  "سيارات": "car",
-  "car": "car",
-  "كراسي": "chair",
-  "كرسي": "chair",
-  "chair": "chair"
-};
+// تشغيل الكاميرا
+startBtn.addEventListener("click", startCamera);
 
-function getAllowedCategories() {
-  return targets
-    .map(target => categoryMap[target.toLowerCase()])
-    .filter(Boolean);
-}
-
-// تشغيل الكاميرا والنموذج
-startBtn.addEventListener("click", startSystem);
-
-async function startSystem() {
-  if (detecting) return;
-
+async function startCamera() {
   try {
-    startBtn.disabled = true;
-    statusText.textContent = "جارٍ تشغيل الكاميرا...";
+    statusText.textContent = "جارٍ طلب إذن الكاميرا...";
 
     cameraStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
       video: {
         facingMode: "environment"
-      },
-      audio: false
+      }
     });
 
     video.srcObject = cameraStream;
@@ -127,75 +143,177 @@ async function startSystem() {
 
     await video.play();
 
-    statusText.textContent = "جارٍ تحميل الذكاء الاصطناعي...";
-
-    await tf.ready();
-
-    model = await cocoSsd.load();
-
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
-    detecting = true;
-    statusText.textContent = "VISION AI يعمل الآن.";
+    document.querySelector(".camera-box").style.aspectRatio =
+      `${video.videoWidth} / ${video.videoHeight}`;
 
-    detectObjects();
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+
+    statusText.textContent =
+      "الكاميرا تعمل. اكتب وصفاً ثم اضغط تحليل الصورة.";
 
   } catch (error) {
     console.error(error);
-    statusText.textContent = "تعذر التشغيل: " + error.message;
-    startBtn.disabled = false;
+
+    statusText.textContent =
+      "تعذر تشغيل الكاميرا: " + error.message;
   }
 }
 
-// التعرف على الأشياء
-async function detectObjects() {
-  if (!detecting) return;
+// إيقاف الكاميرا
+stopBtn.addEventListener("click", () => {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(track => track.stop());
+    cameraStream = null;
+  }
+
+  video.srcObject = null;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+
+  statusText.textContent = "تم إيقاف الكاميرا.";
+});
+
+// تحميل نموذج الذكاء الاصطناعي
+async function loadAI() {
+  if (detector) return;
+
+  statusText.textContent =
+    "جارٍ تحميل محرك الذكاء الاصطناعي... قد يستغرق ذلك وقتاً.";
+
+  detector = await pipeline(
+    "zero-shot-object-detection",
+    "Xenova/owlvit-base-patch32"
+  );
+}
+
+// تحليل الصورة
+analyzeBtn.addEventListener("click", analyzeImage);
+
+async function analyzeImage() {
+  if (busy) return;
+
+  const prompt = input.value.trim();
+
+  if (!prompt) {
+    statusText.textContent = "اكتب وصف الشيء المطلوب أولاً.";
+    return;
+  }
+
+  if (!cameraStream || !video.videoWidth) {
+    statusText.textContent = "شغّل الكاميرا أولاً.";
+    return;
+  }
+
+  busy = true;
+  analyzeBtn.disabled = true;
+  addBtn.disabled = true;
 
   try {
-    const predictions = await model.detect(video);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const allowed = getAllowedCategories();
+    await loadAI();
 
-    predictions.forEach(prediction => {
-      if (!allowed.includes(prediction.class)) return;
+    statusText.textContent =
+      "جارٍ تحليل الصورة، انتظر...";
 
-      const [x, y, width, height] = prediction.bbox;
+    // أخذ صورة من الكاميرا
+    const imageData = document.createElement("canvas");
 
-      const confidence = prediction.score;
+    imageData.width = video.videoWidth;
+    imageData.height = video.videoHeight;
 
-      ctx.strokeStyle = confidence >= 0.99
-        ? "#36d6a0"
-        : "#ffad42";
+    const imageContext = imageData.getContext("2d");
 
-      ctx.lineWidth = 3;
+    imageContext.drawImage(
+      video,
+      0,
+      0,
+      imageData.width,
+      imageData.height
+    );
+
+    const imageURL = imageData.toDataURL(
+      "image/jpeg",
+      0.85
+    );
+
+    // البحث عن الوصف المكتوب
+    const predictions = await detector(
+      imageURL,
+      [prompt],
+      {
+        threshold: 0.05,
+        top_k: 10
+      }
+    );
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    let found = 0;
+
+    predictions.forEach(item => {
+      const box = item.box;
+
+      const x = box.xmin;
+      const y = box.ymin;
+      const width = box.xmax - box.xmin;
+      const height = box.ymax - box.ymin;
+
+      const percent = Math.round(item.score * 100);
+
+      ctx.strokeStyle = "#36d6a0";
+      ctx.lineWidth = 4;
+
       ctx.strokeRect(x, y, width, height);
 
-      const label =
-        prediction.class === "car" ? "سيارة" : "كرسي";
-
-      const percent = Math.round(confidence * 100);
-
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.fillRect(x, Math.max(0, y - 28), 125, 26);
+      ctx.fillStyle = "#36d6a0";
+      ctx.fillRect(x, Math.max(0, y - 30), 170, 27);
 
       ctx.fillStyle = "#07130f";
       ctx.font = "bold 14px Arial";
+
       ctx.fillText(
-        `${label} ${percent}%`,
-        x + 5,
-        Math.max(18, y - 10)
+        `${percent}%`,
+        x + 8,
+        Math.max(19, y - 11)
       );
+
+      found++;
     });
+
+    if (found > 0) {
+      resultText.textContent =
+        `تم العثور على ${found} نتيجة محتملة للوصف.`;
+
+      statusText.textContent =
+        "انتهى التحليل بنجاح.";
+    } else {
+      resultText.textContent =
+        "لم تظهر نتيجة تتجاوز حد الثقة المحدد.";
+
+      statusText.textContent =
+        "جرّب وصفاً آخر أو غيّر زاوية الكاميرا.";
+    }
 
   } catch (error) {
     console.error(error);
-    statusText.textContent = "حدث خطأ أثناء التعرف.";
-  }
 
-  requestAnimationFrame(detectObjects);
+    statusText.textContent =
+      "حدث خطأ أثناء التحليل: " + error.message;
+
+  } finally {
+    busy = false;
+    analyzeBtn.disabled = false;
+    addBtn.disabled = false;
+  }
 }
 
-// عرض الأهداف عند فتح الموقع
+// تشغيل القائمة عند فتح الموقع
 renderTargets();
