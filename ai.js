@@ -4,11 +4,8 @@ import { pipeline, env } from
 
 env.allowLocalModels = false;
 
-const MODEL = "Xenova/owlvit-base-patch32";
-
 let detector;
 let busy = false;
-let stream;
 let targets = [];
 let lastScan = 0;
 
@@ -37,10 +34,7 @@ function loadTargets() {
 }
 
 function saveTargets() {
-  localStorage.setItem(
-    "visionTargets",
-    JSON.stringify(targets)
-  );
+  localStorage.setItem("visionTargets", JSON.stringify(targets));
   renderTargets();
 }
 
@@ -56,7 +50,6 @@ function renderTargets() {
 
     const remove = document.createElement("button");
     remove.textContent = "حذف";
-
     remove.onclick = () => {
       targets.splice(index, 1);
       saveTargets();
@@ -69,7 +62,6 @@ function renderTargets() {
 
 addBtn.addEventListener("click", () => {
   const value = input.value.trim();
-
   if (!value) return;
 
   if (!targets.includes(value)) {
@@ -81,18 +73,18 @@ addBtn.addEventListener("click", () => {
 });
 
 async function loadAI() {
-  setStatus("جاري تحميل نموذج الذكاء الاصطناعي...");
+  setStatus("تحميل الذكاء الاصطناعي...");
 
   detector = await pipeline(
     "zero-shot-object-detection",
-    MODEL
+    "Xenova/owlvit-base-patch32"
   );
 
   setStatus("النموذج جاهز");
 }
 
 async function startCamera() {
-  stream = await navigator.mediaDevices.getUserMedia({
+  const stream = await navigator.mediaDevices.getUserMedia({
     video: {
       facingMode: "environment",
       width: { ideal: 640 },
@@ -121,21 +113,15 @@ function drawResults(results) {
 
     ctx.strokeStyle = "#00ff66";
     ctx.lineWidth = 3;
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
 
-    ctx.strokeRect(
-      x1,
-      y1,
-      x2 - x1,
-      y2 - y1
-    );
-
-    const confidence = Math.round(result.score * 100);
-    const label = `${result.label} ${confidence}%`;
+    const label =
+      `${result.label} ${Math.round(result.score * 100)}%`;
 
     ctx.font = "16px Arial";
 
-    const width = ctx.measureText(label).width + 12;
     const top = Math.max(0, y1 - 25);
+    const width = ctx.measureText(label).width + 12;
 
     ctx.fillStyle = "#00ff66";
     ctx.fillRect(x1, top, width, 25);
@@ -146,27 +132,33 @@ function drawResults(results) {
 }
 
 async function scan() {
-  if (!detector || !video.videoWidth || busy || targets.length === 0) {
+  if (!detector || !video.videoWidth || busy || !targets.length) {
     return;
   }
 
   busy = true;
 
   try {
-    const results = await detector(video, targets, {
+    // تحويل الفيديو إلى صورة JPEG بدلاً من تمرير عنصر الفيديو
+    const image = document.createElement("canvas");
+    image.width = video.videoWidth;
+    image.height = video.videoHeight;
+
+    const imageContext = image.getContext("2d");
+    imageContext.drawImage(video, 0, 0);
+
+    const imageData = image.toDataURL("image/jpeg", 0.8);
+
+    const results = await detector(imageData, targets, {
       threshold: 0.15
     });
 
     drawResults(results);
-
     setStatus(`تم الفحص: ${results.length} نتيجة`);
 
   } catch (error) {
-    console.error("VISION AI ERROR:", error);
-
-    setStatus(
-      "خطأ: " + (error?.message || String(error))
-    );
+    console.error("SCAN ERROR:", error);
+    setStatus("خطأ: " + error.message);
 
   } finally {
     busy = false;
@@ -185,21 +177,15 @@ async function loop() {
 async function start() {
   try {
     loadTargets();
-
     await startCamera();
     await loadAI();
 
     setStatus("VISION AI يعمل");
-
     loop();
 
   } catch (error) {
     console.error("START ERROR:", error);
-
-    setStatus(
-      "خطأ في التشغيل: " +
-      (error?.message || String(error))
-    );
+    setStatus("خطأ في التشغيل: " + error.message);
   }
 }
 
