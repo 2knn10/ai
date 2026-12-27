@@ -3,59 +3,88 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VISION AI</title>
 
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
   padding: 20px;
-  background: #10131a;
+  background: #080d12;
   color: white;
   font-family: Arial, sans-serif;
 }
 
-header {
-  text-align: center;
-  color: #00e5a0;
-}
-
-main {
-  max-width: 650px;
+.container {
+  max-width: 600px;
   margin: auto;
 }
 
-.search {
-  display: flex;
-  gap: 8px;
-  margin: 20px 0;
+h1 {
+  text-align: center;
+  color: #00ff88;
+  letter-spacing: 2px;
+}
+
+.subtitle {
+  text-align: center;
+  color: #9aa8b5;
+}
+
+.panel {
+  background: #121c25;
+  padding: 15px;
+  border-radius: 15px;
+  margin-top: 18px;
 }
 
 input {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   padding: 14px;
-  border: 0;
-  border-radius: 10px;
+  border: 1px solid #30404e;
+  border-radius: 9px;
+  background: #09121a;
+  color: white;
   font-size: 16px;
 }
 
 button {
-  border: 0;
-  border-radius: 10px;
   padding: 12px 18px;
-  background: #00e5a0;
+  margin-top: 10px;
+  border: none;
+  border-radius: 9px;
+  background: #00d982;
+  color: #001b10;
   font-weight: bold;
+  cursor: pointer;
+}
+
+.target {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px;
+  margin-top: 8px;
+  background: #1d2b36;
+  border-radius: 8px;
+}
+
+.target button {
+  margin: 0;
+  background: #b83232;
+  color: white;
 }
 
 .camera {
   position: relative;
-  width: 100%;
+  margin-top: 18px;
   overflow: hidden;
   border-radius: 15px;
-  background: #222;
+  background: #000;
 }
 
 video {
@@ -71,50 +100,42 @@ canvas {
   pointer-events: none;
 }
 
-#status, #result {
+#status {
   text-align: center;
-  color: #00e5a0;
-}
-
-#targetList {
-  margin: 15px 0;
-}
-
-.target {
-  background: #252b36;
-  padding: 12px;
-  margin: 7px 0;
-  border-radius: 9px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  color: #00ff88;
+  margin-top: 15px;
 }
 </style>
 </head>
 
 <body>
-<header>
-  <h1>VISION AI</h1>
-  <p>اكتب الشيء الذي تريد اكتشافه</p>
-</header>
+<div class="container">
 
-<main>
-  <div class="search">
-    <input id="targetInput"
-      placeholder="مثلاً: مكيف أبيض">
-    <button id="addBtn">حفظ</button>
-  </div>
+<h1>VISION AI</h1>
+<p class="subtitle">Smart Vision System</p>
+
+<div class="panel">
+  <h3>أهداف التعرف</h3>
+
+  <input
+    id="targetInput"
+    type="text"
+    placeholder="اكتب وصف الشيء الذي تريد اكتشافه"
+  >
+
+  <button id="addBtn">حفظ الهدف</button>
 
   <div id="targetList"></div>
+</div>
 
-  <div class="camera">
-    <video id="video" autoplay muted playsinline></video>
-    <canvas id="canvas"></canvas>
-  </div>
+<div class="camera">
+  <video id="video" autoplay muted playsinline></video>
+  <canvas id="canvas"></canvas>
+</div>
 
-  <p id="status">جاري تجهيز النظام...</p>
-  <p id="result">بانتظار بدء المسح</p>
-</main>
+<p id="status">جاري تجهيز النظام...</p>
+
+</div>
 
 <script type="module" src="./ai.js"></script>
 </body>
