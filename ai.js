@@ -1,13 +1,13 @@
 
-import { pipeline, env } from
-  "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+import {
+  pipeline,
+  env,
+  RawImage
+} from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
 env.allowLocalModels = false;
 
-let detector;
-let busy = false;
-let targets = [];
-let lastScan = 0;
+const MODEL = "Xenova/owlvit-base-patch32";
 
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
@@ -18,6 +18,18 @@ const addBtn = document.getElementById("addBtn");
 const targetList = document.getElementById("targetList");
 const status = document.getElementById("status");
 
+let detector = null;
+let stream = null;
+let targets = [];
+let busy = false;
+let lastScan = 0;
+
+const frameCanvas = document.createElement("canvas");
+const frameCtx = frameCanvas.getContext("2d");
+
+const SCAN_INTERVAL = 1200;
+const CONFIDENCE = 0.10;
+
 function setStatus(message) {
   status.textContent = message;
 }
@@ -27,14 +39,20 @@ function loadTargets() {
     targets = JSON.parse(
       localStorage.getItem("visionTargets") || "[]"
     );
+    if (!Array.isArray(targets)) targets = [];
   } catch {
     targets = [];
   }
+
   renderTargets();
 }
 
 function saveTargets() {
-  localStorage.setItem("visionTargets", JSON.stringify(targets));
+  localStorage.setItem(
+    "visionTargets",
+    JSON.stringify(targets)
+  );
+
   renderTargets();
 }
 
@@ -50,9 +68,11 @@ function renderTargets() {
 
     const remove = document.createElement("button");
     remove.textContent = "حذف";
+
     remove.onclick = () => {
       targets.splice(index, 1);
       saveTargets();
+      clearBoxes();
     };
 
     item.append(name, remove);
@@ -60,8 +80,15 @@ function renderTargets() {
   });
 }
 
-addBtn.addEventListener("click", () => {
+addBtn.addEventListener("click", addTarget);
+
+input.addEventListener("keydown", event => {
+  if (event.key === "Enter") addTarget();
+});
+
+function addTarget() {
   const value = input.value.trim();
+
   if (!value) return;
 
   if (!targets.includes(value)) {
@@ -70,105 +97,140 @@ addBtn.addEventListener("click", () => {
   }
 
   input.value = "";
-});
+}
+
+function clearBoxes() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
 
 async function loadAI() {
-  setStatus("تحميل الذكاء الاصطناعي...");
+  setStatus("تحميل نموذج الذكاء الاصطناعي...");
 
   detector = await pipeline(
     "zero-shot-object-detection",
-    "Xenova/owlvit-base-patch32"
+    MODEL
   );
 
-  setStatus("النموذج جاهز");
+  setStatus("تم تحميل النموذج");
 }
 
 async function startCamera() {
-  const stream = await navigator.mediaDevices.getUserMedia({
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
     video: {
       facingMode: "environment",
       width: { ideal: 640 },
       height: { ideal: 480 }
-    },
-    audio: false
+    }
   });
 
   video.srcObject = stream;
 
-  await new Promise(resolve => {
+  await new Promise((resolve, reject) => {
     video.onloadedmetadata = resolve;
+    video.onerror = reject;
   });
 
   await video.play();
 
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
+
+  frameCanvas.width = video.videoWidth;
+  frameCanvas.height = video.videoHeight;
 }
 
 function drawResults(results) {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  clearBoxes();
 
   for (const result of results) {
-    const [x1, y1, x2, y2] = result.box;
+    const box = result.box;
+
+    if (!box) continue;
+
+    const x = box.xmin;
+    const y = box.ymin;
+    const width = box.xmax - box.xmin;
+    const height = box.ymax - box.ymin;
+
+    if (
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      width <= 0 ||
+      height <= 0
+    ) continue;
+
+    const confidence = Math.round(result.score * 100);
+    const label = `${result.label} ${confidence}%`;
 
     ctx.strokeStyle = "#00ff66";
     ctx.lineWidth = 3;
-    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-
-    const label =
-      `${result.label} ${Math.round(result.score * 100)}%`;
+    ctx.strokeRect(x, y, width, height);
 
     ctx.font = "16px Arial";
 
-    const top = Math.max(0, y1 - 25);
-    const width = ctx.measureText(label).width + 12;
+    const labelWidth = ctx.measureText(label).width + 14;
+    const labelY = Math.max(0, y - 26);
 
     ctx.fillStyle = "#00ff66";
-    ctx.fillRect(x1, top, width, 25);
+    ctx.fillRect(x, labelY, labelWidth, 26);
 
-    ctx.fillStyle = "#000";
-    ctx.fillText(label, x1 + 6, top + 18);
+    ctx.fillStyle = "#001b0c";
+    ctx.fillText(label, x + 7, labelY + 18);
   }
 }
 
 async function scan() {
-  if (!detector || !video.videoWidth || busy || !targets.length) {
-    return;
-  }
+  if (
+    busy ||
+    !detector ||
+    !video.videoWidth ||
+    targets.length === 0
+  ) return;
 
   busy = true;
 
   try {
-    // تحويل الفيديو إلى صورة JPEG بدلاً من تمرير عنصر الفيديو
-    const image = document.createElement("canvas");
-    image.width = video.videoWidth;
-    image.height = video.videoHeight;
+    frameCtx.drawImage(
+      video,
+      0,
+      0,
+      frameCanvas.width,
+      frameCanvas.height
+    );
 
-    const imageContext = image.getContext("2d");
-    imageContext.drawImage(video, 0, 0);
+    const image = RawImage.fromCanvas(frameCanvas);
 
-    const imageData = image.toDataURL("image/jpeg", 0.8);
-
-    const results = await detector(imageData, targets, {
-      threshold: 0.15
-    });
+    const results = await detector(
+      image,
+      [...targets],
+      {
+        threshold: CONFIDENCE,
+        top_k: 10
+      }
+    );
 
     drawResults(results);
-    setStatus(`تم الفحص: ${results.length} نتيجة`);
+
+    setStatus(`الفحص مكتمل — ${results.length} نتيجة`);
 
   } catch (error) {
-    console.error("SCAN ERROR:", error);
-    setStatus("خطأ: " + error.message);
+    console.error("VISION AI SCAN ERROR:", error);
+
+    setStatus(
+      "خطأ في الفحص: " +
+      (error?.message || String(error))
+    );
 
   } finally {
     busy = false;
   }
 }
 
-async function loop() {
-  if (performance.now() - lastScan >= 1500) {
-    lastScan = performance.now();
-    await scan();
+function loop(now) {
+  if (now - lastScan >= SCAN_INTERVAL) {
+    lastScan = now;
+    scan();
   }
 
   requestAnimationFrame(loop);
@@ -177,15 +239,23 @@ async function loop() {
 async function start() {
   try {
     loadTargets();
+
     await startCamera();
+    setStatus("الكاميرا جاهزة، جاري تحميل AI...");
+
     await loadAI();
 
-    setStatus("VISION AI يعمل");
-    loop();
+    setStatus("VISION AI جاهز");
+
+    requestAnimationFrame(loop);
 
   } catch (error) {
-    console.error("START ERROR:", error);
-    setStatus("خطأ في التشغيل: " + error.message);
+    console.error("VISION AI START ERROR:", error);
+
+    setStatus(
+      "خطأ في التشغيل: " +
+      (error?.message || String(error))
+    );
   }
 }
 
