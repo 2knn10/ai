@@ -4,146 +4,45 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090d14">
-
   <title>VISION AI</title>
 
   <style>
-    * {
-      box-sizing: border-box;
-      font-family: Arial, sans-serif;
-    }
-
     body {
       margin: 0;
-      padding: 22px;
-      background: #090d14;
+      padding: 20px;
+      background: #10131a;
       color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
     }
 
-    .container {
-      max-width: 650px;
-      margin: auto;
-    }
+    h1 { color: #00e5a0; }
 
-    header {
-      margin-bottom: 25px;
-    }
-
-    .logo {
-      font-size: 29px;
-      font-weight: bold;
-      letter-spacing: 2px;
-    }
-
-    .logo span {
-      color: #36d6a0;
-    }
-
-    .subtitle {
-      color: #8793a5;
-      font-size: 13px;
-      margin-top: 8px;
-    }
-
-    .card {
-      background: #121a26;
-      border: 1px solid #263346;
-      border-radius: 16px;
-      padding: 18px;
-      margin-bottom: 18px;
-    }
-
-    h3 {
-      margin-top: 0;
+    input {
+      width: 65%;
+      padding: 13px;
+      border-radius: 10px;
+      border: 0;
       font-size: 16px;
     }
 
-    input {
-      width: 100%;
-      padding: 14px;
-      background: #0b111b;
-      color: white;
-      border: 1px solid #344258;
-      border-radius: 9px;
-      outline: none;
-      font-size: 15px;
-      margin-bottom: 10px;
-    }
-
     button {
-      background: #36d6a0;
-      color: #07130f;
+      padding: 13px 18px;
       border: 0;
-      border-radius: 9px;
-      padding: 13px;
+      border-radius: 10px;
+      background: #00e5a0;
       font-weight: bold;
       cursor: pointer;
     }
 
-    button:disabled {
-      opacity: .45;
-      cursor: not-allowed;
-    }
-
-    .secondary {
-      background: #253448;
-      color: white;
-    }
-
-    .danger {
-      background: #542c36;
-      color: white;
-    }
-
-    .buttons {
-      display: flex;
-      gap: 9px;
-    }
-
-    .buttons button {
-      flex: 1;
-    }
-
-    #targetList {
-      list-style: none;
-      padding: 0;
-    }
-
-    #targetList li {
-      background: #0b111b;
-      border: 1px solid #263346;
-      border-radius: 9px;
-      padding: 10px;
-      margin-top: 9px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .target-name {
-      flex: 1;
-      overflow-wrap: anywhere;
-      font-size: 13px;
-    }
-
-    .target-actions {
-      display: flex;
-      gap: 5px;
-    }
-
-    .target-actions button {
-      padding: 8px;
-      font-size: 12px;
-    }
-
-    .camera-box {
+    .stage {
       position: relative;
-      background: #05080d;
-      border-radius: 12px;
-      overflow: hidden;
       width: 100%;
+      max-width: 650px;
+      margin: 20px auto;
+      background: #222;
+      overflow: hidden;
+      border-radius: 14px;
     }
 
     video {
@@ -160,91 +59,51 @@
       pointer-events: none;
     }
 
-    #status {
-      color: #9baabd;
-      font-size: 13px;
-      line-height: 1.8;
-      margin-top: 13px;
+    #status { color: #00e5a0; }
+
+    #targetList {
+      margin: 20px auto;
+      max-width: 500px;
     }
 
-    .note {
-      color: #8290a3;
-      font-size: 12px;
-      line-height: 1.8;
+    .target {
+      background: #242a35;
+      padding: 12px;
+      margin: 8px;
+      border-radius: 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
-    .full {
-      width: 100%;
-      margin-top: 10px;
-    }
-
-    .result {
-      color: #36d6a0;
-      font-size: 13px;
-      margin-top: 12px;
+    .target button {
+      background: #ff6565;
+      color: white;
     }
   </style>
 </head>
 
 <body>
 
-<main class="container">
+  <h1>VISION AI</h1>
+  <p>اكتب الشيء الذي تريد اكتشافه</p>
 
-  <header>
-    <div class="logo">VISION <span>AI</span></div>
-    <div class="subtitle">OPEN VOCABULARY VISION SYSTEM</div>
-  </header>
+  <input id="targetInput"
+    placeholder="مثلاً: مكيف أبيض أو white car">
 
-  <section class="card">
-    <h3>وصف الشيء المطلوب</h3>
+  <button id="addBtn">حفظ</button>
 
-    <input
-      id="targetInput"
-      type="text"
-      placeholder="مثال: a silver Toyota Camry car"
-    >
+  <div id="targetList"></div>
 
-    <div class="buttons">
-      <button id="addBtn">حفظ الوصف</button>
-      <button id="analyzeBtn" class="secondary">تحليل الصورة</button>
-    </div>
+  <div class="stage">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="canvas"></canvas>
+  </div>
 
-    <p class="note">
-      اكتب الوصف بالإنجليزية في هذه النسخة للحصول على أفضل فرصة للتعرف.
-      يمكنك كتابة اللون والنوع والخصائص.
-    </p>
+  <p id="status">جاري تجهيز الكاميرا...</p>
+  <p id="result">بانتظار إضافة شيء للتعرف عليه</p>
 
-    <h3 style="margin-top:22px">الأوصاف المحفوظة</h3>
-    <ul id="targetList"></ul>
-  </section>
-
-  <section class="card">
-    <h3>الكاميرا</h3>
-
-    <div class="camera-box">
-      <video id="video" autoplay muted playsinline></video>
-      <canvas id="canvas"></canvas>
-    </div>
-
-    <button id="startBtn" class="full">
-      تشغيل الكاميرا
-    </button>
-
-    <button id="stopBtn" class="full secondary" disabled>
-      إيقاف الكاميرا
-    </button>
-
-    <p id="status">جاهز للتشغيل.</p>
-    <p id="result" class="result"></p>
-  </section>
-
-  <p class="note">
-    VISION AI - Experimental Version
-  </p>
-
-</main>
-
-<script type="module" src="./ai.js"></script>
+  <script type="module" src="./ai.js"></script>
 
 </body>
 </html>
