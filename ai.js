@@ -1,319 +1,178 @@
 
-import {
-  pipeline,
-  env
-} from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
-// إعداد تحميل النموذج
-env.allowLocalModels = false;
-env.allowRemoteModels = true;
-env.useBrowserCache = true;
-
-// عناصر الموقع
 const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
 const input = document.getElementById("targetInput");
 const addBtn = document.getElementById("addBtn");
-const analyzeBtn = document.getElementById("analyzeBtn");
-
+const targetList = document.getElementById("targetList");
 const startBtn = document.getElementById("startBtn");
 const stopBtn = document.getElementById("stopBtn");
+const status = document.getElementById("status");
+const result = document.getElementById("result");
 
-const targetList = document.getElementById("targetList");
-const statusText = document.getElementById("status");
-const resultText = document.getElementById("result");
-
-// إعدادات النظام
-const STORAGE_KEY = "visionTargets";
-
-let targets = loadTargets();
 let detector = null;
-let cameraStream = null;
+let targets = JSON.parse(localStorage.getItem("visionTargets") || "[]");
+let scanning = false;
 let busy = false;
+let lastScan = 0;
 
-// قراءة الأوصاف المحفوظة
-function loadTargets() {
-  try {
-    const data = JSON.parse(
-      localStorage.getItem(STORAGE_KEY)
-    );
-
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
-
-// حفظ الأوصاف
 function saveTargets() {
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(targets)
-  );
+  localStorage.setItem("visionTargets", JSON.stringify(targets));
+  renderTargets();
 }
 
-// عرض القائمة
 function renderTargets() {
   targetList.innerHTML = "";
 
   targets.forEach((target, index) => {
-    const li = document.createElement("li");
+    const item = document.createElement("div");
+    item.textContent = target + " ";
 
-    const name = document.createElement("span");
-    name.className = "target-name";
-    name.textContent = target;
-
-    const actions = document.createElement("div");
-    actions.className = "target-actions";
-
-    const selectBtn = document.createElement("button");
-    selectBtn.textContent = "اختيار";
-
-    selectBtn.className = "secondary";
-
-    selectBtn.addEventListener("click", () => {
-      input.value = target;
-    });
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.textContent = "حذف";
-    deleteBtn.className = "danger";
-
-    deleteBtn.addEventListener("click", () => {
+    const remove = document.createElement("button");
+    remove.textContent = "حذف";
+    remove.onclick = () => {
       targets.splice(index, 1);
       saveTargets();
-      renderTargets();
-    });
+    };
 
-    actions.append(selectBtn, deleteBtn);
-    li.append(name, actions);
-
-    targetList.appendChild(li);
+    item.appendChild(remove);
+    targetList.appendChild(item);
   });
 }
 
-// إضافة وصف
-addBtn.addEventListener("click", () => {
+addBtn.onclick = () => {
   const value = input.value.trim();
+  if (!value) return;
 
-  if (!value) {
-    statusText.textContent = "اكتب وصفاً أولاً.";
-    return;
+  if (!targets.includes(value)) {
+    targets.push(value);
+    saveTargets();
   }
 
-  if (targets.length >= 5) {
-    statusText.textContent = "الحد الأقصى خمسة أوصاف.";
-    return;
-  }
+  input.value = "";
+};
 
-  if (targets.includes(value)) {
-    statusText.textContent = "الوصف محفوظ مسبقاً.";
-    return;
-  }
+renderTargets();
 
-  targets.push(value);
-
-  saveTargets();
-  renderTargets();
-
-  statusText.textContent = "تم حفظ الوصف.";
-});
-
-// تشغيل الكاميرا
-startBtn.addEventListener("click", startCamera);
-
-async function startCamera() {
-  try {
-    statusText.textContent = "جارٍ طلب إذن الكاميرا...";
-
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: "environment"
-      }
-    });
-
-    video.srcObject = cameraStream;
-
-    await new Promise(resolve => {
-      video.onloadedmetadata = resolve;
-    });
-
-    await video.play();
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    document.querySelector(".camera-box").style.aspectRatio =
-      `${video.videoWidth} / ${video.videoHeight}`;
-
-    startBtn.disabled = true;
-    stopBtn.disabled = false;
-
-    statusText.textContent =
-      "الكاميرا تعمل. اكتب وصفاً ثم اضغط تحليل الصورة.";
-
-  } catch (error) {
-    console.error(error);
-
-    statusText.textContent =
-      "تعذر تشغيل الكاميرا: " + error.message;
-  }
-}
-
-// إيقاف الكاميرا
-stopBtn.addEventListener("click", () => {
-  if (cameraStream) {
-    cameraStream.getTracks().forEach(track => track.stop());
-    cameraStream = null;
-  }
-
-  video.srcObject = null;
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  startBtn.disabled = false;
-  stopBtn.disabled = true;
-
-  statusText.textContent = "تم إيقاف الكاميرا.";
-});
-
-// تحميل نموذج الذكاء الاصطناعي
-async function loadAI() {
+async function loadModel() {
   if (detector) return;
 
-  statusText.textContent =
-    "جارٍ تحميل محرك الذكاء الاصطناعي... قد يستغرق ذلك وقتاً.";
-
+  status.textContent = "جاري تحميل الذكاء الاصطناعي...";
   detector = await pipeline(
     "zero-shot-object-detection",
     "Xenova/owlvit-base-patch32"
   );
+
+  status.textContent = "النموذج جاهز";
 }
 
-// تحليل الصورة
-analyzeBtn.addEventListener("click", analyzeImage);
+startBtn.onclick = async () => {
+  try {
+    await loadModel();
 
-async function analyzeImage() {
-  if (busy) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: false
+    });
 
-  const prompt = input.value.trim();
+    video.srcObject = stream;
+    await video.play();
 
-  if (!prompt) {
-    statusText.textContent = "اكتب وصف الشيء المطلوب أولاً.";
-    return;
+    scanning = true;
+    scanLoop();
+
+    status.textContent = "المسح المستمر يعمل";
+  } catch (error) {
+    status.textContent = "خطأ: " + error.message;
+  }
+};
+
+stopBtn.onclick = () => {
+  scanning = false;
+
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
   }
 
-  if (!cameraStream || !video.videoWidth) {
-    statusText.textContent = "شغّل الكاميرا أولاً.";
-    return;
-  }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  status.textContent = "تم إيقاف المسح";
+};
 
+async function scanLoop() {
+  if (!scanning) return;
+
+  requestAnimationFrame(scanLoop);
+
+  if (busy || !video.videoWidth) return;
+
+  if (Date.now() - lastScan < 900) return;
+
+  lastScan = Date.now();
   busy = true;
-  analyzeBtn.disabled = true;
-  addBtn.disabled = true;
 
   try {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
 
-    await loadAI();
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    statusText.textContent =
-      "جارٍ تحليل الصورة، انتظر...";
+    const image = canvas.toDataURL("image/jpeg", 0.65);
 
-    // أخذ صورة من الكاميرا
-    const imageData = document.createElement("canvas");
+    if (targets.length === 0) {
+      busy = false;
+      return;
+    }
 
-    imageData.width = video.videoWidth;
-    imageData.height = video.videoHeight;
-
-    const imageContext = imageData.getContext("2d");
-
-    imageContext.drawImage(
-      video,
-      0,
-      0,
-      imageData.width,
-      imageData.height
+    const labels = targets.map(target =>
+      /[\u0600-\u06FF]/.test(target)
+        ? target
+        : target
     );
 
-    const imageURL = imageData.toDataURL(
-      "image/jpeg",
-      0.85
-    );
+    const predictions = await detector(image, labels, {
+      threshold: 0.10,
+      top_k: 10
+    });
 
-    // البحث عن الوصف المكتوب
-    const predictions = await detector(
-      imageURL,
-      [prompt],
-      {
-        threshold: 0.05,
-        top_k: 10
-      }
-    );
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    let found = 0;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     predictions.forEach(item => {
       const box = item.box;
-
       const x = box.xmin;
       const y = box.ymin;
-      const width = box.xmax - box.xmin;
-      const height = box.ymax - box.ymin;
+      const w = box.xmax - box.xmin;
+      const h = box.ymax - box.ymin;
 
-      const percent = Math.round(item.score * 100);
-
-      ctx.strokeStyle = "#36d6a0";
+      ctx.strokeStyle = "#00ff88";
       ctx.lineWidth = 4;
+      ctx.strokeRect(x, y, w, h);
 
-      ctx.strokeRect(x, y, width, height);
+      const confidence = Math.round(item.score * 100);
+      const label = `${item.label} ${confidence}%`;
 
-      ctx.fillStyle = "#36d6a0";
-      ctx.fillRect(x, Math.max(0, y - 30), 170, 27);
+      ctx.font = "bold 18px Arial";
+      const textWidth = ctx.measureText(label).width;
 
-      ctx.fillStyle = "#07130f";
-      ctx.font = "bold 14px Arial";
+      ctx.fillStyle = "#00ff88";
+      ctx.fillRect(x, Math.max(0, y - 28), textWidth + 12, 28);
 
-      ctx.fillText(
-        `${percent}%`,
-        x + 8,
-        Math.max(19, y - 11)
-      );
-
-      found++;
+      ctx.fillStyle = "#000";
+      ctx.fillText(label, x + 6, Math.max(20, y - 8));
     });
 
-    if (found > 0) {
-      resultText.textContent =
-        `تم العثور على ${found} نتيجة محتملة للوصف.`;
-
-      statusText.textContent =
-        "انتهى التحليل بنجاح.";
-    } else {
-      resultText.textContent =
-        "لم تظهر نتيجة تتجاوز حد الثقة المحدد.";
-
-      statusText.textContent =
-        "جرّب وصفاً آخر أو غيّر زاوية الكاميرا.";
-    }
+    result.textContent =
+      predictions.length
+        ? `تم اكتشاف ${predictions.length} نتيجة`
+        : "لم يتم اكتشاف شيء حالياً";
 
   } catch (error) {
-    console.error(error);
-
-    statusText.textContent =
-      "حدث خطأ أثناء التحليل: " + error.message;
-
+    status.textContent = "خطأ في التحليل: " + error.message;
+    scanning = false;
   } finally {
     busy = false;
-    analyzeBtn.disabled = false;
-    addBtn.disabled = false;
   }
 }
-
-// تشغيل القائمة عند فتح الموقع
-renderTargets();
