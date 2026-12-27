@@ -1,0 +1,209 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VISION AI</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: #090d14;
+      color: white;
+      padding: 22px;
+    }
+
+    .container {
+      max-width: 650px;
+      margin: auto;
+    }
+
+    header {
+      margin-bottom: 28px;
+    }
+
+    .logo {
+      font-size: 27px;
+      font-weight: bold;
+      letter-spacing: 2px;
+    }
+
+    .logo span {
+      color: #36d6a0;
+    }
+
+    .subtitle {
+      color: #8793a5;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+
+    .card {
+      background: #121a26;
+      border: 1px solid #263346;
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    h3 {
+      margin-top: 0;
+      font-size: 16px;
+    }
+
+    .target-input {
+      display: flex;
+      gap: 9px;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      background: #0b111b;
+      border: 1px solid #344258;
+      color: white;
+      padding: 13px;
+      border-radius: 9px;
+      outline: none;
+    }
+
+    button {
+      background: #36d6a0;
+      color: #07130f;
+      border: 0;
+      border-radius: 9px;
+      padding: 12px 17px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    #targetList {
+      list-style: none;
+      padding: 0;
+      margin-bottom: 0;
+    }
+
+    #targetList li {
+      background: #0b111b;
+      border: 1px solid #263346;
+      padding: 12px;
+      border-radius: 9px;
+      margin-top: 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .delete {
+      background: #542c36;
+      color: white;
+      padding: 7px 11px;
+    }
+
+    .camera-box {
+      position: relative;
+      background: #05080d;
+      border-radius: 13px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+    }
+
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    video {
+      transform: scaleX(-1);
+    }
+
+    canvas {
+      pointer-events: none;
+    }
+
+    #status {
+      color: #9baabd;
+      font-size: 13px;
+      margin-top: 13px;
+    }
+
+    .start-button {
+      width: 100%;
+      margin-top: 15px;
+    }
+
+    .note {
+      color: #8290a3;
+      font-size: 12px;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+
+    <header>
+      <div class="logo">VISION <span>AI</span></div>
+      <div class="subtitle">Smart Vision System</div>
+    </header>
+
+    <section class="card">
+      <h3>أهداف التعرف</h3>
+
+      <div class="target-input">
+        <input
+          id="targetInput"
+          type="text"
+          placeholder="اكتب هدفاً مثل سيارة أو كرسي"
+        >
+        <button id="addBtn">إضافة</button>
+      </div>
+
+      <ul id="targetList"></ul>
+
+      <p class="note">يمكنك حفظ 3 أهداف كحد أقصى.</p>
+    </section>
+
+    <section class="card">
+      <h3>الكاميرا والتعرف المباشر</h3>
+
+      <div class="camera-box">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="canvas"></canvas>
+      </div>
+
+      <button id="startBtn" class="start-button">
+        تشغيل الكاميرا والذكاء الاصطناعي
+      </button>
+
+      <p id="status">بانتظار التشغيل...</p>
+
+      <p class="note">
+        الأخضر: ثقة النموذج 99% أو أكثر.
+        البرتقالي: ثقة أقل من 99%.
+        هذه درجات ثقة تقديرية وليست ضماناً لصحة التعرف.
+      </p>
+    </section>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="ai.js"></script>
+</body>
+</html>
